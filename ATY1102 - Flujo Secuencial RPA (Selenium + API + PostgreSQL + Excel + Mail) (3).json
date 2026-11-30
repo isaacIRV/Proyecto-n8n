@@ -32,7 +32,9 @@
       "position": [
         256,
         0
-      ]
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 3000
     },
     {
       "parameters": {
@@ -58,7 +60,9 @@
       "position": [
         768,
         0
-      ]
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 3000
     },
     {
       "parameters": {
@@ -71,7 +75,9 @@
       "position": [
         1024,
         0
-      ]
+      ],
+      "retryOnFail": true,
+      "waitBetweenTries": 3000
     },
     {
       "parameters": {
@@ -101,7 +107,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Rama de clasificación de correos entrantes (IL 3.3)\nconst item = $input.first().json;\nconst remitente = item.from || item.remitente || '';\nconst asunto = (item.subject || item.asunto || '').toLowerCase();\n\n// Ignorar correos que no sean de prueba/negocio (ej. exigir etiqueta [RPA] o palabras clave)\nif (!asunto.includes('rpa') && !asunto.includes('reporte') && !asunto.includes('stock') && !asunto.includes('dolar')) {\n  return [];\n}\n\nlet categoria = 'CONSULTA';\nif (asunto.includes('reporte') || asunto.includes('excel') || asunto.includes('dolar')) {\n  categoria = 'REPORTE';\n} else if (asunto.includes('error') || asunto.includes('critico') || asunto.includes('stock') || asunto.includes('urgente')) {\n  categoria = 'INCIDENCIA';\n} else if (asunto.includes('spam') || asunto.includes('promo')) {\n  categoria = 'OTRO';\n}\n\nreturn [{\n  json: {\n    messageId: item.messageId || item.id || `msg-${Date.now()}`,\n    remitente: remitente || 'desconocido',\n    asunto: item.subject || item.asunto || '(Sin asunto)',\n    categoria\n  }\n}];"
+        "jsCode": "const item = $input.first().json;\nconst remitente = item.from || item.remitente || '';\nconst asuntoOriginal = item.subject || item.asunto || '';\nconst asunto = asuntoOriginal.toLowerCase();\n\n// 1. Filtro estricto: ignora correos personales o spam que no sean del proyecto\nif (!asunto.includes('[rpa]') && !asunto.includes('aty1102')) {\n  return [];\n}\n\n// 2. Clasificación por prioridad\nlet categoria = 'CONSULTA';\nif (asunto.includes('error') || asunto.includes('critico') || asunto.includes('stock') || asunto.includes('urgente')) {\n  categoria = 'INCIDENCIA';\n} else if (asunto.includes('reporte') || asunto.includes('excel') || asunto.includes('dolar')) {\n  categoria = 'REPORTE';\n} else if (asunto.includes('spam') || asunto.includes('promo')) {\n  categoria = 'OTRO';\n}\n\nreturn [{\n  json: {\n    messageId: item.messageId || item.id || `msg-${Date.now()}`,\n    remitente: remitente || 'desconocido',\n    asunto: asuntoOriginal || '(Sin asunto)',\n    categoria\n  }\n}];"
       },
       "id": "b81a9012-a5f8-47e4-881b-40eadd041d7b",
       "name": "Subproceso 4A: Clasificar Correo Entrante",
@@ -263,12 +269,12 @@
       ]
     }
   },
-  "active": false,
+  "active": true,
   "settings": {
     "executionOrder": "v1",
     "binaryMode": "separate"
   },
-  "versionId": "b284e6a9-9328-45d3-97cd-6aa1c2ec1ed6",
+  "versionId": "f4d727e0-4158-4ae8-9fa2-acc221f91d94",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "44b5e6d0b8a3bf1647174c9418d9c090636c47cca9b8ad730fa8c1977d29d2ae"
