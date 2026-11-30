@@ -1,0 +1,279 @@
+{
+  "name": "ATY1102 - Flujo Secuencial RPA (Selenium + API + PostgreSQL + Excel + Mail)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 9 * * *"
+            }
+          ]
+        }
+      },
+      "id": "48d97bc1-30c9-4db1-aa98-85d54d5c38c1",
+      "name": "Mejora Creativa: Cron 09:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "command": "\"C:\\Python315\\python.exe\" -u \"C:\\n8n\\proyecto\\script_ventas.py\""
+      },
+      "id": "ab1ca5ab-86a5-480b-a20e-9a9289286538",
+      "name": "Subproceso 1: Extraer Ventas (Selenium)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        256,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = ($input.first().json.stdout || '').trim();\nconst data = JSON.parse(raw);\nif (Array.isArray(data) && data[0] && data[0].error) {\n  throw new Error(`Error en script_ventas.py: ${data[0].error}`);\n}\nreturn data.map((item, idx) => ({ json: { ...item, indice: idx } }));"
+      },
+      "id": "67cddeaa-c80a-4f05-8727-21962325c18a",
+      "name": "Validar y Parsear Ventas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        496,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "command": "cd /d C:\\n8n\\proyecto && \"C:\\Python315\\python.exe\" -u \"C:\\n8n\\proyecto\\integrar_ventas_dolar.py\""
+      },
+      "id": "cecba2db-ab47-4966-b4c8-a0d5e3ba05ec",
+      "name": "Subproceso 2: API Dólar + Excel + PostgreSQL",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        768,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "command": "cd /d C:\\n8n\\proyecto && \"C:\\Python315\\python.exe\" -u \"C:\\n8n\\proyecto\\generar_reporte.py\""
+      },
+      "id": "3d2adbee-7461-4d40-b949-a3f592c6fed7",
+      "name": "Subproceso 3A: Generar Reporte HTML",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1024,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "=jiancorivera2@gmail.com",
+        "toEmail": "=jiancorivera2@gmail.com",
+        "subject": "={{ 'Reporte Automatizado Ventas & Dólar (ATY1102) - ' + new Date().toISOString().slice(0, 10) }}",
+        "html": "=<p>Reporte adjunto: Reporte_Ventas_Dolar.xlsx</p>",
+        "options": {
+          "attachments": "data"
+        }
+      },
+      "id": "c87fff0b-80a1-48e0-8eef-ac0c25122a4b",
+      "name": "Subproceso 3C: Enviar Correo con Adjunto",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1520,
+        0
+      ],
+      "webhookId": "fabfdb8c-14ee-4ba8-8d0b-34aa13d4e67f",
+      "credentials": {
+        "smtp": {
+          "id": "nsYGWSWFHbJdLDIo",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Rama de clasificación de correos entrantes (IL 3.3)\nconst item = $input.first().json;\nconst remitente = item.from || item.remitente || '';\nconst asunto = (item.subject || item.asunto || '').toLowerCase();\n\n// Ignorar correos que no sean de prueba/negocio (ej. exigir etiqueta [RPA] o palabras clave)\nif (!asunto.includes('rpa') && !asunto.includes('reporte') && !asunto.includes('stock') && !asunto.includes('dolar')) {\n  return [];\n}\n\nlet categoria = 'CONSULTA';\nif (asunto.includes('reporte') || asunto.includes('excel') || asunto.includes('dolar')) {\n  categoria = 'REPORTE';\n} else if (asunto.includes('error') || asunto.includes('critico') || asunto.includes('stock') || asunto.includes('urgente')) {\n  categoria = 'INCIDENCIA';\n} else if (asunto.includes('spam') || asunto.includes('promo')) {\n  categoria = 'OTRO';\n}\n\nreturn [{\n  json: {\n    messageId: item.messageId || item.id || `msg-${Date.now()}`,\n    remitente: remitente || 'desconocido',\n    asunto: item.subject || item.asunto || '(Sin asunto)',\n    categoria\n  }\n}];"
+      },
+      "id": "b81a9012-a5f8-47e4-881b-40eadd041d7b",
+      "name": "Subproceso 4A: Clasificar Correo Entrante",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        256,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO rpa_correos_clasificados (message_id, remitente, asunto, categoria)\nVALUES (\n  '{{ $json.messageId.replace(/'/g, \"''\") }}',\n  '{{ $json.remitente.replace(/'/g, \"''\") }}',\n  '{{ $json.asunto.replace(/'/g, \"''\") }}',\n  '{{ $json.categoria.replace(/'/g, \"''\") }}'\n);",
+        "options": {}
+      },
+      "id": "429b6b35-e467-43b5-a56e-44ff7266f0c6",
+      "name": "Subproceso 4B: Guardar Clasificación en PostgreSQL",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        528,
+        256
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "FcUZ0IrWtasCtks7",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fileSelector": "C:\\n8n\\proyecto\\Reporte_Ventas_Dolar.xlsx",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1.1,
+      "position": [
+        1264,
+        0
+      ],
+      "id": "9da307ae-5211-4fda-b6c5-2ab5d63a31b7",
+      "name": "Subproceso 3B: Leer Reporte_Ventas_Dolar.xlsx2"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.emailReadImap",
+      "typeVersion": 2.2,
+      "position": [
+        48,
+        256
+      ],
+      "id": "4f8d2606-eb3d-439d-b457-97c3ab68dd31",
+      "name": "Email Trigger (IMAP)",
+      "credentials": {
+        "imap": {
+          "id": "runwxqnkw1hbrt1z",
+          "name": "IMAP account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Subproceso 4A: Clasificar Correo Entrante": {
+      "main": [
+        [
+          {
+            "node": "Subproceso 4B: Guardar Clasificación en PostgreSQL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mejora Creativa: Cron 09:00": {
+      "main": [
+        [
+          {
+            "node": "Subproceso 1: Extraer Ventas (Selenium)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Subproceso 1: Extraer Ventas (Selenium)": {
+      "main": [
+        [
+          {
+            "node": "Validar y Parsear Ventas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar y Parsear Ventas": {
+      "main": [
+        [
+          {
+            "node": "Subproceso 2: API Dólar + Excel + PostgreSQL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Subproceso 2: API Dólar + Excel + PostgreSQL": {
+      "main": [
+        [
+          {
+            "node": "Subproceso 3A: Generar Reporte HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Subproceso 3A: Generar Reporte HTML": {
+      "main": [
+        [
+          {
+            "node": "Subproceso 3B: Leer Reporte_Ventas_Dolar.xlsx2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Subproceso 3C: Enviar Correo con Adjunto": {
+      "main": [
+        []
+      ]
+    },
+    "Subproceso 3B: Leer Reporte_Ventas_Dolar.xlsx2": {
+      "main": [
+        [
+          {
+            "node": "Subproceso 3C: Enviar Correo con Adjunto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Trigger (IMAP)": {
+      "main": [
+        [
+          {
+            "node": "Subproceso 4A: Clasificar Correo Entrante",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "b284e6a9-9328-45d3-97cd-6aa1c2ec1ed6",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "44b5e6d0b8a3bf1647174c9418d9c090636c47cca9b8ad730fa8c1977d29d2ae"
+  },
+  "nodeGroups": [],
+  "id": "Elwopx28r7DN2QqI",
+  "tags": []
+}

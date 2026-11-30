@@ -1,0 +1,11 @@
+{
+  "dependencies": {
+    "n8n": "^1.17.0",
+    "selenium": "^2.20.0"
+  },
+  "scripts": {
+    "start": "npx n8n",
+    "export": "npx n8n export:workflow --all --output=./workflows/",
+    "import": "npx n8n import:workflow --input=./workflows/"
+  }
+}
