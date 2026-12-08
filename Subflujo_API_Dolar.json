@@ -1,0 +1,86 @@
+{
+  "name": "Subflujo_API_Dolar",
+  "nodes": [
+    {
+      "parameters": {
+        "url": "https://open.er-api.com/v6/latest/USD",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 10000
+        }
+      },
+      "id": "9e1d8145-193f-4236-a870-b62f8dc4b7f3",
+      "name": "HTTP Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        760,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const res = $input.first().json;\nconst statusCode = res.statusCode || 200;\nconst body = res.body || res;\n\nif (statusCode !== 200) {\n  throw new Error(`Error HTTP en API de tipo de cambio (Código ${statusCode})`);\n}\n\nlet valorDolar = null;\nlet fechaDolar = new Date().toISOString().split('T')[0];\nlet fuente = '';\n\nif (body.serie && body.serie.length > 0) {\n  // Formato mindicador.cl\n  valorDolar = Number(body.serie[0].valor);\n  fechaDolar = String(body.serie[0].fecha).split('T')[0];\n  fuente = 'mindicador.cl';\n} else if (body.rates && body.rates.CLP) {\n  // Formato open.er-api.com\n  valorDolar = Number(body.rates.CLP);\n  if (body.time_last_update_utc) {\n    fechaDolar = new Date(body.time_last_update_utc).toISOString().split('T')[0];\n  }\n  fuente = 'open.er-api.com';\n} else {\n  throw new Error('La respuesta JSON de la API no contiene el valor del dólar (CLP).');\n}\n\nreturn [{\n  json: {\n    api_status: statusCode,\n    fuente_api: fuente,\n    moneda: 'USD/CLP',\n    valor_dolar: Math.round(valorDolar),\n    fecha_dolar: fechaDolar\n  }\n}];"
+      },
+      "id": "64eb2250-5f02-4df1-b400-b6f7915ed0a6",
+      "name": "Code",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        980,
+        160
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "7e683c9d-876e-4380-9659-13dca3f9b485",
+      "name": "Subflujo_API_Dolar",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        540,
+        160
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Code",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Subflujo_API_Dolar": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "a768d740-18b4-4281-a1eb-584b35248ec6",
+  "id": "frPotbjfuptOBu5f",
+  "meta": {
+    "instanceId": "0d7bc8638a4b618fb86b4dd6a3b218be89591a69b34f15fa8d128a799867ed8d"
+  },
+  "tags": []
+}

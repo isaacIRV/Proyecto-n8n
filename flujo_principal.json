@@ -1,0 +1,553 @@
+{
+  "name": "flujo principal",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "5bc6f279-f52d-4474-a96f-d3dc9dfab1a8",
+      "name": "Inicio del Flujo",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "command": "python -u \"script_ventas.py\""
+      },
+      "id": "20d0226f-1493-4e70-8cdb-b860b1fdf184",
+      "name": "Extraer Ventas (Selenium)",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $input.first().json.stdout;\nconst data = JSON.parse(raw);\nreturn data.map(item => ({ json: item }));"
+      },
+      "id": "97f8a6ab-d57b-4df0-976f-0fda195396b6",
+      "name": "Parsear Ventas (JSON)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "fileSelector": "C:/Users/VI-Alumno/Documentos/GitHub/Proyecto-n8n/Inventario_Maestro.xlsx"
+      },
+      "id": "2af17055-dcbc-4c52-855a-653e02c9269f",
+      "name": "Cargar Inventario (Excel)",
+      "type": "n8n-nodes-base.readBinaryFiles",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "491728a9-063f-4cdc-8806-46c0100191c4",
+      "name": "Convertir Inventario",
+      "type": "n8n-nodes-base.spreadsheetFile",
+      "typeVersion": 2,
+      "position": [
+        240,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "workflowId": "frPotbjfuptOBu5f",
+        "options": {}
+      },
+      "id": "34be140f-5901-44e1-8482-a69c786280c8",
+      "name": "Llamar_API_Dolar",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [
+        0,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "mergeByFields": {
+          "values": [
+            {
+              "field1": "nombre",
+              "field2": "nombre"
+            }
+          ]
+        },
+        "joinMode": "enrichInput1",
+        "options": {
+          "fuzzyCompare": true
+        }
+      },
+      "id": "a9af0803-fdf5-42d8-ac09-17564802e3c4",
+      "name": "Merge",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        460,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "multiplex",
+        "options": {}
+      },
+      "id": "8dfbfa5e-85ba-4684-8539-ad2fd4044a44",
+      "name": "Merge_Con_Dolar",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 2.1,
+      "position": [
+        660,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const catalogo = [\n  { producto: 'Procesador NeuraChip AI-X100', precio: 850000, stockBase: 3 },\n  { producto: 'Módulo FPGA UltraScale+ 16GB', precio: 420000, stockBase: 2 },\n  { producto: 'Sensor LiDAR 3D Industrial v2', precio: 290000, stockBase: 6 },\n  { producto: 'Microcontrolador STM32H7 Dual-Core', precio: 85000, stockBase: 12 },\n  { producto: 'Unidad NPU Tensor Processing V2', precio: 650000, stockBase: 1 }\n];\n\n// Consumir registros combinados desde Merge_Con_Dolar (Ventas + Inventario + API Dólar)\nconst ventas = $input.all().map(i => i.json);\n\nreturn ventas.map((v, index) => {\n  const item = catalogo[index % catalogo.length];\n\n  const nombreProducto = v.producto || item.producto;\n  const precioUnitario = Number(v.precio) || item.precio;\n  const cantidad = Number(v.cantidad) || 1;\n\n  // Priorizar el stock real que viene de Inventario_Maestro.xlsx\n  const stockInicial = v.stock !== undefined && v.stock !== null ? Number(v.stock) : item.stockBase;\n  const stockRestante = Math.max(0, stockInicial - cantidad);\n  const totalVenta = cantidad * precioUnitario;\n  const necesitaRecompra = stockRestante <= 2;\n\n  // Compatible tanto con campo valor_dolar formateado como con respuesta directa de mindicador.cl\n  const valorApi = v.valor_dolar || (v.serie && v.serie[0] ? v.serie[0].valor : null);\n  const valorDolar = Number(valorApi) || 1000;\n  const precioUnitarioUsd = Number((precioUnitario / valorDolar).toFixed(2));\n  const totalVentaUsd = Number((totalVenta / valorDolar).toFixed(2));\n  const fechaDolar = v.fecha_dolar || (v.serie && v.serie[0] && v.serie[0].fecha ? String(v.serie[0].fecha).split('T')[0] : new Date().toISOString().split('T')[0]);\n  const fuenteApi = v.fuente_api || (v.serie ? 'mindicador.cl/api/dolar' : 'open.er-api.com');\n\n  return {\n    json: {\n      cliente: v.cliente || v.nombre || 'Cliente',\n      email: v.email || 'sin_email@duoc.cl',\n      ciudad: v.ciudad || 'Valparaíso',\n      producto: nombreProducto,\n      cantidad: cantidad,\n      precio_unitario: precioUnitario,\n      total_venta: totalVenta,\n      stock_inicial: stockInicial,\n      stock_restante: stockRestante,\n      requiere_recompra: necesitaRecompra ? 'SÍ (CRÍTICO)' : 'NO',\n      valor_dolar: valorDolar,\n      precio_unitario_usd: precioUnitarioUsd,\n      total_venta_usd: totalVentaUsd,\n      fecha_dolar: fechaDolar,\n      fuente_api: fuenteApi,\n      api_status: v.api_status || 200,\n      fecha_actualizacion: new Date().toISOString()\n    }\n  };\n});"
+      },
+      "id": "5212b248-6445-4a40-ad2b-20a5c4c54eb0",
+      "name": "Asignar Catálogo y Métricas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        220
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "collection": "cierre_diario_ventas",
+        "fields": "cliente, email, ciudad, producto, cantidad, precio_unitario, total_venta, stock_inicial, stock_restante, requiere_recompra, valor_dolar, precio_unitario_usd, total_venta_usd, fecha_dolar, fuente_api, api_status",
+        "options": {
+          "useDotNotation": false
+        }
+      },
+      "id": "f1e2b457-1ad9-48fd-bcd5-e54fad160052",
+      "name": "MongoDB",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        100
+      ],
+      "credentials": {
+        "mongoDb": {
+          "id": "a2HBZh92YAF2q9wR",
+          "name": "MongoDB account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const datos = $('Asignar Catálogo y Métricas').all().map(item => item.json);\nconst jsonString = JSON.stringify(datos, null, 2);\n\nreturn [{\n  json: { total_registros: datos.length },\n  binary: {\n    data: {\n      data: Buffer.from(jsonString).toString('base64'),\n      mimeType: 'application/json',\n      fileName: 'datos_ventas.json'\n    }\n  }\n}];"
+      },
+      "id": "4574334c-4209-495f-b3ee-4157dfee6ec6",
+      "name": "Preparar Buffer JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Obtener los datos procesados de las ventas\nconst ventas = $items(\"Asignar Catálogo y Métricas\").map(item => item.json);\nconst valorDolar = ventas.length > 0 ? ventas[0].valor_dolar : 'N/A';\nconst fechaDolar = ventas.length > 0 ? ventas[0].fecha_dolar : '';\n\nlet filasHtml = '';\nventas.forEach(v => {\n  const alertaStock = v.stock_restante <= 2 ? 'background-color: #ffcccc; color: #990000; font-weight: bold;' : '';\n\n  filasHtml += `\n    <tr style=\"${alertaStock}\">\n      <td style=\"padding: 8px; border: 1px solid #ddd;\">${v.cliente}</td>\n      <td style=\"padding: 8px; border: 1px solid #ddd;\">${v.email}</td>\n      <td style=\"padding: 8px; border: 1px solid #ddd;\">${v.ciudad}</td>\n      <td style=\"padding: 8px; border: 1px solid #ddd;\">${v.producto}</td>\n      <td style=\"padding: 8px; border: 1px solid #ddd; text-align: right;\">$${v.total_venta}</td>\n      <td style=\"padding: 8px; border: 1px solid #ddd; text-align: right;\">US$${v.total_venta_usd}</td>\n      <td style=\"padding: 8px; border: 1px solid #ddd; text-align: center;\">${v.stock_restante}</td>\n    </tr>\n  `;\n});\n\nconst htmlFinal = `\n  <h2>Reporte de Cierre Diario de Ventas</h2>\n  <p>Se han procesado e insertado <b>${ventas.length} ventas</b> en MongoDB Atlas. Tipo de cambio referencia API: <b>$${valorDolar} CLP/USD</b> (${fechaDolar}).</p>\n\n  <table style=\"width: 100%; border-collapse: collapse; font-family: Arial, sans-serif;\">\n    <thead>\n      <tr style=\"background-color: #004085; color: white;\">\n        <th style=\"padding: 10px; border: 1px solid #ddd;\">Cliente</th>\n        <th style=\"padding: 10px; border: 1px solid #ddd;\">Email</th>\n        <th style=\"padding: 10px; border: 1px solid #ddd;\">Ciudad</th>\n        <th style=\"padding: 10px; border: 1px solid #ddd;\">Producto</th>\n        <th style=\"padding: 10px; border: 1px solid #ddd;\">Total CLP</th>\n        <th style=\"padding: 10px; border: 1px solid #ddd;\">Total USD</th>\n        <th style=\"padding: 10px; border: 1px solid #ddd;\">Stock Restante</th>\n      </tr>\n    </thead>\n    <tbody>\n      ${filasHtml}\n    </tbody>\n  </table>\n  <p><small>Este es un reporte automático generado por n8n.</small></p>\n`;\n\nreturn [{ json: { html_reporte: htmlFinal, total: ventas.length, valor_dolar: valorDolar } }];"
+      },
+      "id": "792a5bf6-6608-44bf-8113-224827102c53",
+      "name": "Preparar Vista HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1560,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "command": "python -u generar_reporte.py"
+      },
+      "id": "6d53f6fc-6363-466d-bf7c-198c515c7eb3",
+      "name": "Generar Reporte HTML",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1780,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "toFile",
+        "fileFormat": "xlsx",
+        "options": {
+          "fileName": "inventario_actualizado.xlsx",
+          "sheetName": "Inventario_Actualizado"
+        }
+      },
+      "id": "a91cebc0-f1ac-49a4-a9fd-aad247ee18d1",
+      "name": "Generar Excel Actualizado",
+      "type": "n8n-nodes-base.spreadsheetFile",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "fileName": "inventario_actualizado.xlsx",
+        "options": {}
+      },
+      "id": "af59e7c2-36ad-469c-8525-2d2270de2c81",
+      "name": "Guardar Excel en Disco",
+      "type": "n8n-nodes-base.writeBinaryFile",
+      "typeVersion": 1,
+      "position": [
+        1340,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "command": "python -u \"C:\\Users\\Akerux\\OneDrive\\Documentos\\GitHub\\Proyecto-n8n\\exportar_powerbi_autopy.py\""
+      },
+      "id": "640a5dc6-fc4e-4011-9283-e208332f28d1",
+      "name": "Exportar PDF Power BI",
+      "type": "n8n-nodes-base.executeCommand",
+      "typeVersion": 1,
+      "position": [
+        1560,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "fileSelector": "={{ JSON.parse($json.stdout.trim().split('\\n').pop()).pdf }}",
+        "options": {
+          "dataPropertyName": "data"
+        }
+      },
+      "id": "f6cd9f75-eddb-48c4-8811-09597e4f41e0",
+      "name": "Leer PDF Generado",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        1780,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "irvrivas01@gmail.com",
+        "toEmail": "irvrivas01@gmail.com",
+        "subject": "=Reporte de Ventas Diario - {{ $now.format('dd/MM/yyyy') }}",
+        "emailFormat": "text",
+        "text": "Hola,\n\nSe adjunta el Reporte de Ventas Diario actualizado desde Power BI.",
+        "options": {
+          "attachments": "data"
+        }
+      },
+      "id": "7c093c16-042a-436e-9b0d-519415e7175e",
+      "name": "Enviar Reporte por Correo",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2000,
+        360
+      ],
+      "webhookId": "f044b0a9-94db-46b6-8545-48cf145cf86d",
+      "credentials": {
+        "smtp": {
+          "id": "Sjo6YrOMQ9A47G2Q",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let total = 0;\ntry {\n  total = $('Asignar Catálogo y Métricas').all().length;\n} catch (e) {}\n\nreturn [{\n  json: {\n    estado: 'EXITOSO',\n    workflow: $workflow.name,\n    execution_id: $execution.id,\n    nodo_fallido: 'Ninguno',\n    registros_procesados: total,\n    mensaje: 'Ejecución completada: ' + total + ' registros procesados, Excel actualizado, PDF enviado y datos insertados en MongoDB.',\n    fecha: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "f0aacc07-3784-484b-ba7f-6eb89cb02899",
+      "name": "Preparar_Log_Exito",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2220,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "collection": "execution_logs",
+        "fields": "estado, workflow, execution_id, nodo_fallido, registros_procesados, mensaje, fecha",
+        "options": {
+          "useDotNotation": false
+        }
+      },
+      "id": "c677b39e-2008-45e7-8ad7-84ec00d09768",
+      "name": "Guardar_Log_Exito",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1,
+      "position": [
+        2440,
+        360
+      ],
+      "credentials": {
+        "mongoDb": {
+          "id": "a2HBZh92YAF2q9wR",
+          "name": "MongoDB account 2"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Inicio del Flujo": {
+      "main": [
+        [
+          {
+            "node": "Extraer Ventas (Selenium)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Cargar Inventario (Excel)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Llamar_API_Dolar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer Ventas (Selenium)": {
+      "main": [
+        [
+          {
+            "node": "Parsear Ventas (JSON)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parsear Ventas (JSON)": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cargar Inventario (Excel)": {
+      "main": [
+        [
+          {
+            "node": "Convertir Inventario",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convertir Inventario": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Llamar_API_Dolar": {
+      "main": [
+        [
+          {
+            "node": "Merge_Con_Dolar",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Merge_Con_Dolar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge_Con_Dolar": {
+      "main": [
+        [
+          {
+            "node": "Asignar Catálogo y Métricas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Asignar Catálogo y Métricas": {
+      "main": [
+        [
+          {
+            "node": "MongoDB",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Generar Excel Actualizado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "MongoDB": {
+      "main": [
+        [
+          {
+            "node": "Preparar Buffer JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Buffer JSON": {
+      "main": [
+        [
+          {
+            "node": "Preparar Vista HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Vista HTML": {
+      "main": [
+        [
+          {
+            "node": "Generar Reporte HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generar Excel Actualizado": {
+      "main": [
+        [
+          {
+            "node": "Guardar Excel en Disco",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar Excel en Disco": {
+      "main": [
+        [
+          {
+            "node": "Exportar PDF Power BI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Exportar PDF Power BI": {
+      "main": [
+        [
+          {
+            "node": "Leer PDF Generado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer PDF Generado": {
+      "main": [
+        [
+          {
+            "node": "Enviar Reporte por Correo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Reporte por Correo": {
+      "main": [
+        [
+          {
+            "node": "Preparar_Log_Exito",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar_Log_Exito": {
+      "main": [
+        [
+          {
+            "node": "Guardar_Log_Exito",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": "zdfifHrA0oTw5pBf"
+  },
+  "versionId": "0e8af7fe-0f2a-4e59-b2c5-f75048d2b356",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "0d7bc8638a4b618fb86b4dd6a3b218be89591a69b34f15fa8d128a799867ed8d"
+  },
+  "id": "cQ1yYc5tiFd8rsHk",
+  "tags": []
+}

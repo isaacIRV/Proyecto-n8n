@@ -34,7 +34,7 @@ try:
             precio = v.get('precio_unitario') or v.get('precio') or item['precio']
             cantidad = v.get('cantidad', 1)
             total = precio * cantidad
-            stock = max(0, item['stock'] - cantidad)
+            stock = v['stock_restante'] if v.get('stock_restante') is not None else max(0, item['stock'] - cantidad)
             
             ventas.append({
                 'cliente': v.get('cliente') or v.get('nombre') or 'Cliente',

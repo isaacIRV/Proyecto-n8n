@@ -1,0 +1,90 @@
+{
+  "name": "Flujo_Manejo_Errores",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "1c5f8fd6-ac9e-4ea7-a471-daa0cac80fd0",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        540,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const err = $input.first().json;\nreturn [{\n  json: {\n    estado: 'ERROR',\n    workflow: err.workflow?.name || 'Desconocido',\n    execution_id: err.execution?.id || 'N/A',\n    nodo_fallido: err.execution?.lastNodeExecuted || 'Desconocido',\n    mensaje: err.execution?.error?.message || 'Error sin detalle',\n    fecha: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "b7c4e91a-3f2d-4c8a-9b10-200000000001",
+      "name": "Formatear_Error",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "insert",
+        "collection": "execution_logs",
+        "fields": "estado, workflow, execution_id, nodo_fallido, mensaje, fecha",
+        "options": {
+          "useDotNotation": false
+        }
+      },
+      "id": "b7c4e91a-3f2d-4c8a-9b10-200000000002",
+      "name": "Registrar_Error_MongoDB",
+      "type": "n8n-nodes-base.mongoDb",
+      "typeVersion": 1,
+      "position": [
+        1020,
+        200
+      ],
+      "credentials": {
+        "mongoDb": {
+          "id": "a2HBZh92YAF2q9wR",
+          "name": "MongoDB account 2"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Formatear_Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Formatear_Error": {
+      "main": [
+        [
+          {
+            "node": "Registrar_Error_MongoDB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "13606ec7-47d0-4a8b-a933-5757e84781d9",
+  "id": "zdfifHrA0oTw5pBf",
+  "meta": {
+    "instanceId": "0d7bc8638a4b618fb86b4dd6a3b218be89591a69b34f15fa8d128a799867ed8d"
+  },
+  "tags": []
+}
